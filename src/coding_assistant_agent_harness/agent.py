@@ -10,6 +10,7 @@ from .config import (
     KEEP_ALIVE,
     MAX_STEPS_PER_TURN,
     MODEL_NAME,
+    NUM_THREADS,
     SERVER_ADDRESS,
     THINKING,
 )
@@ -27,7 +28,7 @@ from .tools import needs_approval, run_tool, tool_schemas
 
 PROMPT_PATH = Path(__file__).parent / "prompts" / "system.md"
 
-MODEL_OPTIONS = {"num_ctx": CONTEXT_LENGTH}
+MODEL_OPTIONS = {"num_ctx": CONTEXT_LENGTH, "num_thread": NUM_THREADS}
 
 NANOSECONDS = 1_000_000_000
 

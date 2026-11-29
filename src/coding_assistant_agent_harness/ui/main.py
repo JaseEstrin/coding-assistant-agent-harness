@@ -179,7 +179,7 @@ class AgentApp(App):
                         text += piece
                         now = time.monotonic()
                         if now - last_render >= 0.1:
-                            last_render - now
+                            last_render = now
                             await reply.update(text)
                             log.scroll_end(animate=False)
                     case ThinkingDelta():

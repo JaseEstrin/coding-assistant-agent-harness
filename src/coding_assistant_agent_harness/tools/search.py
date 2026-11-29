@@ -104,7 +104,7 @@ SEARCH_FILES = Tool(
             "query": {"type": "string", "description": "The text to search for."},
             "path": {
                 "type": "string",
-                "desription": "Folder or file to search , relative to the project root (default: the whole project).",
+                "description": "Folder or file to search , relative to the project root (default: the whole project).",
             },
             "case_sensitive": {
                 "type": "boolean",
