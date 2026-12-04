@@ -11,8 +11,12 @@ from .config import (
     MAX_STEPS_PER_TURN,
     MODEL_NAME,
     NUM_THREADS,
+    REPETITION_PENALTY,
     SERVER_ADDRESS,
+    TEMPERATURE,
     THINKING,
+    TOP_K,
+    TOP_P,
 )
 from .events import (
     AgentError,
@@ -28,7 +32,14 @@ from .tools import needs_approval, run_tool, tool_schemas
 
 PROMPT_PATH = Path(__file__).parent / "prompts" / "system.md"
 
-MODEL_OPTIONS = {"num_ctx": CONTEXT_LENGTH, "num_thread": NUM_THREADS}
+MODEL_OPTIONS = {
+    "num_ctx": CONTEXT_LENGTH,
+    "num_thread": NUM_THREADS,
+    "temperature": TEMPERATURE,
+    "top_k": TOP_K,
+    "top_p": TOP_P,
+    "repeat_penalty": REPETITION_PENALTY,
+}
 
 NANOSECONDS = 1_000_000_000
 
@@ -45,23 +56,30 @@ def load_system_prompt(project_dir: Path) -> str:
     text = PROMPT_PATH.read_text(encoding="utf-8")
     return text.replace("{project_dir}", str(project_dir))
 
+
 def write_debug_log(reply: str, tool_calls: list) -> None:
     """Append one step's raw output to a log file"""
     with open("/tmp/agent_debug.log", "a", encoding="utf-8") as log_file:
         log_file.write(f"--- reply ---\n{reply!r}\ntool_calls: {tool_calls!r}\n\n")
 
+
 class Agent:
     """Holds the conversation and talks to the model. Doesn't know anything about the ui"""
 
-    def __init__(self, project_dir: Path, approve: ApproveCallback | None = None, client: AsyncClient | None = None) -> None:
+    def __init__(
+        self,
+        project_dir: Path,
+        approve: ApproveCallback | None = None,
+        client: AsyncClient | None = None,
+    ) -> None:
         self.project_dir = project_dir
         self.approve = approve
-        self.client = client or AsyncClient(host=SERVER_ADDRESS) # optional
+        self.client = client or AsyncClient(host=SERVER_ADDRESS)  # optional
         self.system_prompt = load_system_prompt(project_dir)
         self.tools = tool_schemas()
         self.model = MODEL_NAME
         self.messages: list[dict] = []
-        self._call_ids = count(1) # each tool call given a unique id for ui 
+        self._call_ids = count(1)  # each tool call given a unique id for ui
         self.reset()
 
     def set_project_dir(self, project_dir: Path) -> None:
@@ -87,7 +105,12 @@ class Agent:
         """Load model into memory without generating anything.
         Raises connection error if ollama isn't running"""
         try:
-            await self.client.chat(model=self.model, messages=[], options=MODEL_OPTIONS, keep_alive=KEEP_ALIVE)
+            await self.client.chat(
+                model=self.model,
+                messages=[],
+                options=MODEL_OPTIONS,
+                keep_alive=KEEP_ALIVE,
+            )
         except ConnectionError:
             return "Couldn't reach ollama. systemctl status ollama"
         except ResponseError as error:
@@ -98,7 +121,7 @@ class Agent:
         """Free the model's memory"""
         try:
             await self.client.chat(model=self.model, messages=[], keep_alive=0)
-        except (ConnectionError, ResponseError):
+        except ConnectionError, ResponseError:
             pass
 
     async def _ask_approval(self, name: str, arguments: dict) -> bool:
@@ -108,14 +131,14 @@ class Agent:
 
     async def run(self, user_text: str) -> AsyncIterator[Event]:
         """Handle one user message, yielding events as the reply streams in. Run any tools it asks for"""
-        turn_start = len(self.messages) # allows failed turn to roll back
+        turn_start = len(self.messages)  # allows failed turn to roll back
         self.messages.append({"role": "user", "content": user_text})
 
         for _step in range(MAX_STEPS_PER_TURN):
             reply = ""
             tool_calls = []
             stats = None
- 
+
             try:
                 stream = await self.client.chat(
                     model=self.model,
@@ -138,11 +161,12 @@ class Agent:
                         stats = TurnStats(
                             load_seconds=(chunk.load_duration or 0) / NANOSECONDS,
                             prompt_tokens=chunk.prompt_eval_count or 0,
-                            prompt_seconds=(chunk.prompt_eval_duration or 0) / NANOSECONDS,
+                            prompt_seconds=(chunk.prompt_eval_duration or 0)
+                            / NANOSECONDS,
                             output_tokens=chunk.eval_count or 0,
                             output_seconds=(chunk.eval_duration or 0) / NANOSECONDS,
                         )
- 
+
             except asyncio.CancelledError:
                 # The user stopped generation. Keep whatever arrived so the history stays consistent then let the cancellation continue.
                 del self.messages[turn_start:]
@@ -150,12 +174,12 @@ class Agent:
                     self.messages.append({"role": "user", "content": user_text})
                     self.messages.append({"role": "assistant", "content": reply})
                 raise
-    
+
             except ConnectionError:
                 del self.messages[turn_start:]
                 yield AgentError("Couldn't reach ollama. systemctl status ollama")
                 return
- 
+
             except ResponseError as error:
                 del self.messages[turn_start:]
                 yield AgentError(f"ollama returned an error: {error.error}")
@@ -177,11 +201,15 @@ class Agent:
                 name = call.function.name
                 arguments = dict(call.function.arguments or {})
                 yield ToolCallStarted(call_id, name, arguments)
-                if needs_approval(name) and not await self._ask_approval(name, arguments):
+                if needs_approval(name) and not await self._ask_approval(
+                    name, arguments
+                ):
                     result = DECLINED_MESSAGE
                 else:
                     result = await run_tool(name, arguments, self.project_dir)
-                self.messages.append({"role": "tool", "tool_name": name, "content": result})
+                self.messages.append(
+                    {"role": "tool", "tool_name": name, "content": result}
+                )
                 yield ToolCallFinished(call_id, name, result)
 
         yield AgentError(

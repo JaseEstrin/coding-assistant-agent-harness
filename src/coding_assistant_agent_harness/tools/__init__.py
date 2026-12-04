@@ -4,17 +4,21 @@ from pathlib import Path
 from .base import Tool, ToolError
 from .commands import RUN_COMMAND
 from .directories import LIST_DIRECTORY
+from .docs import READ_DOCS
 from .files import READ_FILE
 from .search import SEARCH_FILES
 
-TOOLS: dict[str, Tool] = {tool.name: tool for tool in [READ_FILE, LIST_DIRECTORY, SEARCH_FILES, RUN_COMMAND]}
+TOOLS: dict[str, Tool] = {
+    tool.name: tool
+    for tool in [READ_FILE, LIST_DIRECTORY, READ_DOCS, SEARCH_FILES, RUN_COMMAND]
+}
 
 
 def needs_approval(name: str) -> bool:
     """Whether the user needs to approve a call to the tool before it is run"""
     tool = TOOLS.get(name)
     return tool is not None and tool.needs_approval
-    
+
 
 def tool_schemas() -> list[dict]:
     """All tool definitions, to send with every request"""
@@ -24,9 +28,13 @@ def tool_schemas() -> list[dict]:
 def _check_arguments(tool: Tool, arguments: dict) -> dict:
     """Catch the mistakes small models make: missing, unknown, or wrongly typed arguments"""
     properties = tool.parameters.get("properties", {})
-    missing = [name for name in tool.parameters.get("required", []) if name not in arguments]
+    missing = [
+        name for name in tool.parameters.get("required", []) if name not in arguments
+    ]
     if missing:
-        raise ToolError(f"Missing required argument(s) for {tool.name}: {', '.join(missing)}")
+        raise ToolError(
+            f"Missing required argument(s) for {tool.name}: {', '.join(missing)}"
+        )
     unknown = [name for name in arguments if name not in properties]
     if unknown:
         raise ToolError(
@@ -39,8 +47,10 @@ def _check_arguments(tool: Tool, arguments: dict) -> dict:
         if expected == "integer" and not isinstance(value, int):
             try:
                 value = int(value)
-            except (TypeError, ValueError):
-                raise ToolError(f"Argument {name} must be a whole number, got {value!r}.") from None
+            except TypeError, ValueError:
+                raise ToolError(
+                    f"Argument {name} must be a whole number, got {value!r}."
+                ) from None
         elif expected == "boolean" and not isinstance(value, bool):
             text = str(value).strip().lower()
             if text in ("true", "yes", "1"):
@@ -48,7 +58,9 @@ def _check_arguments(tool: Tool, arguments: dict) -> dict:
             elif text in ("false", "no", "0"):
                 value = False
             else:
-                raise ToolError(f"Argument {name} must be true or false, got {value!r}.")
+                raise ToolError(
+                    f"Argument {name} must be true or false, got {value!r}."
+                )
         checked[name] = value
     return checked
 
@@ -64,5 +76,7 @@ async def run_tool(name: str, arguments: dict, project_dir: Path) -> str:
         return await asyncio.to_thread(tool.function, project_dir, **checked)
     except ToolError as error:
         return f"Error: {error}"
-    except Exception as error:  # a bug in a tool shouldn't crash the agent  # noqa: BLE001
+    except (
+        Exception  # noqa: BLE001
+    ) as error:  # a bug in a tool shouldn't crash the agent
         return f"Error: {name} failed unexpectedly ({type(error).__name__}: {error})"
