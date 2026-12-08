@@ -1,6 +1,6 @@
 AI agent harness - Jase Estrin
 
-- Agent runs locally off computer (Ollama), looking at using Qwen3.5:4b for small tasks with the ability to switch to Qwen3.5:9b for larger tasks (no GPU, 32gb of RAM so cannot go higher, but compatible with heavier models)
+- Agent runs locally off computer (Ollama), built for Qwen3-coder:30b, with ability to switch to other Qwen models installed on the computer. 
 - Terminal app built in Textual
 
 What is the agent for?
@@ -30,6 +30,7 @@ Tools
     - read_file: allows the agent to read the contents of any file in its working directory. If file is too large to process, the agent can read chunks of the file according to start_line and end_line variables. The agent can detect whether the file contains text and is readable, or if it is a directory or a binary file and not legible
     - list_directory: allows the agent to look through the file tree of its working directory. Can list files (and their sizes) and read their contents with read_file. Filters out useless files like ".venv", ".git", etc.. Cannot look at files outside of the project directory, or follow links outside of the project directory.
     - search_files: allows the agent to search for instances of a specified phrase throughout the project. Ignores directories and useless files. Returns file name, location of the phrase's usage in the file, and context. Truncates when a given phrase is found many times.
+    - read_docs: allows the agent to detect libraries installed in the project folder, and read their documentation to use as reference for writing code in the project while staying offline. Only Python and Rust support implemented thus far.
 
 - Write
     - commands: allows the model to execute bash commands on the user's system. The user is required to approve/deny any commands the model wants to run before they are executed.
