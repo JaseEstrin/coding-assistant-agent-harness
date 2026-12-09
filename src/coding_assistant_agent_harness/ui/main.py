@@ -21,7 +21,7 @@ from .screens import ApproveTool, DirectoryPicker, ModelPicker, PreloadScreen
 from .widgets import StatusBar, ToolCallView
 
 
-class AgentApp(App):
+class App(App):
     CSS = """
     #log { height: 1fr; padding: 0 1; }
     .user { background: $boost; padding: 0 1; margin-top: 1; }
@@ -251,4 +251,4 @@ class AgentApp(App):
 
 
 if __name__ == "__main__":
-    AgentApp().run()
+    App().run()
