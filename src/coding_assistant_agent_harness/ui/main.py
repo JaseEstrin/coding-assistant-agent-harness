@@ -31,14 +31,13 @@ class AgentApp(App):
         ("ctrl+l", "clear", "Clear chat"),
         Binding("escape", "stop", "Stop"),
         Binding("ctrl+o", "switch_model", "Switch Model"),
-        Binding("ctrl+g", "change_directory", "Change directory")
+        Binding("ctrl+g", "change_directory", "Change directory"),
     ]
 
     def on_mount(self) -> None:
         self.agent: Agent | None = None
         self.agent_worker = None
         self.start_up()
-
 
     @work(exclusive=True, group="preload")
     async def start_up(self) -> None:
@@ -62,11 +61,13 @@ class AgentApp(App):
         self.query_one(StatusBar).set_model(agent.model)
         self.query_one(Input).focus()
 
-    async def approve_tool(self, name: str, arguments: dict) -> bool:
+    async def approve_tool(
+        self, name: str, arguments: dict, preview: str | None
+    ) -> bool:
         """Called by agent mid turn before any tool that needs approval"""
         status_bar = self.query_one(StatusBar)
         status_bar.status = "approval"
-        approved = await self.push_screen_wait(ApproveTool(name, arguments))
+        approved = await self.push_screen_wait(ApproveTool(name, arguments, preview))
         status_bar.status = "tool" if approved else "thinking"
         return bool(approved)
 
@@ -83,7 +84,9 @@ class AgentApp(App):
         agent = self.agent
         if agent is None:
             return
-        chosen = await self.push_screen_wait(DirectoryPicker(agent.project_dir, cancellable=True))
+        chosen = await self.push_screen_wait(
+            DirectoryPicker(agent.project_dir, cancellable=True)
+        )
         if chosen is None:
             return
         if chosen.resolve() == agent.project_dir.resolve():
@@ -112,7 +115,9 @@ class AgentApp(App):
         try:
             models = await agent.list_models()
         except ConnectionError:
-            self.notify("Couldn't reach ollama. systemctl status ollama", severity="error")
+            self.notify(
+                "Couldn't reach ollama. systemctl status ollama", severity="error"
+            )
             return
         if not models:
             self.notify("No downloaded models. ollama pull")
@@ -131,8 +136,12 @@ class AgentApp(App):
         self.pop_screen()
 
         if error:
-            agent.set_model(previous) # fallback so chat keeps working
-            self.notify(f"Couldn't load {choice}: {error} Still using {previous}", severity="error", timeout=10)
+            agent.set_model(previous)  # fallback so chat keeps working
+            self.notify(
+                f"Couldn't load {choice}: {error} Still using {previous}",
+                severity="error",
+                timeout=10,
+            )
             return
 
         self.query_one(StatusBar).set_model(choice)
@@ -165,12 +174,12 @@ class AgentApp(App):
     async def run_agent(self, prompt: str, reply: Markdown) -> None:
         agent = self.agent
         if agent is None:
-            return       
+            return
         log = self.query_one("#log", VerticalScroll)
         status_bar = self.query_one(StatusBar)
         text = ""
         last_render = 0.0
-        tool_views: dict[int, ToolCallView] = {} # call_id = its widget
+        tool_views: dict[int, ToolCallView] = {}  # call_id = its widget
         try:
             async for event in agent.run(prompt):
                 match event:
@@ -184,7 +193,9 @@ class AgentApp(App):
                             log.scroll_end(animate=False)
                     case ThinkingDelta():
                         status_bar.status = "thinking"
-                    case ToolCallStarted(call_id=call_id, name=name, arguments=arguments):
+                    case ToolCallStarted(
+                        call_id=call_id, name=name, arguments=arguments
+                    ):
                         status_bar.status = "tool"
                         if text:
                             await reply.update(text)

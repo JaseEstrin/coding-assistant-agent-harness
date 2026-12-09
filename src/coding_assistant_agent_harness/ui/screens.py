@@ -1,9 +1,10 @@
 from pathlib import Path
 
 from rich.markup import escape
+from rich.text import Text
 from textual.app import ComposeResult
 from textual.binding import Binding
-from textual.containers import Horizontal, Vertical
+from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.screen import ModalScreen, Screen
 from textual.widgets import Button, Label, LoadingIndicator, OptionList, Static
 from textual.widgets.option_list import Option
@@ -25,7 +26,9 @@ class PreloadScreen(Screen):
 
     def compose(self) -> ComposeResult:
         with Vertical(id="preload-box"):
-            yield Label(f"Preloading agent ({self.model_name})...", id="preload-message")
+            yield Label(
+                f"Preloading agent ({self.model_name})...", id="preload-message"
+            )
             yield LoadingIndicator(id="preload-spinner")
 
     def show_error(self, message: str) -> None:
@@ -65,7 +68,9 @@ class ModelPicker(ModalScreen[str | None]):
         with Vertical(id="picker-box"):
             yield Label("Switch model", id="picker-title")
             yield OptionList(*options, id="picker-list")
-            yield Label("↑/↓ to move · Enter to switch · Esc to cancel", id="picker-hint")
+            yield Label(
+                "↑/↓ to move · Enter to switch · Esc to cancel", id="picker-hint"
+            )
 
     def on_mount(self) -> None:
         option_list = self.query_one(OptionList)
@@ -124,7 +129,8 @@ class DirectoryPicker(Screen[Path]):
         try:
             subfolders = sorted(
                 (
-                    entry for entry in folder.iterdir() 
+                    entry
+                    for entry in folder.iterdir()
                     if entry.is_dir() and not entry.name.startswith(".")
                 ),
                 key=lambda entry: entry.name.lower(),
@@ -138,7 +144,9 @@ class DirectoryPicker(Screen[Path]):
 
         option_list = self.query_one(OptionList)
         option_list.clear_options()
-        option_list.add_option(Option(f"./   (choose{escape(folder.name or str(folder))})", id="."))
+        option_list.add_option(
+            Option(f"./   (choose{escape(folder.name or str(folder))})", id=".")
+        )
         for entry in subfolders:
             option_list.add_option(Option(escape(f"{entry.name}/"), id=entry.name))
 
@@ -168,26 +176,49 @@ class DirectoryPicker(Screen[Path]):
 
     def on_option_list_option_selected(self, event: OptionList.OptionSelected) -> None:
         name = event.option.id
-        if name is None: 
+        if name is None:
             return
         chosen = self.current if name == "." else self.current / name
         if chosen == Path(chosen.anchor):
-            self.notify("The directory is too broad. Choose a project folder", severity="warning")
+            self.notify(
+                "The directory is too broad. Choose a project folder",
+                severity="warning",
+            )
             return
         self.dismiss(chosen)
 
 
+def _color_diff(diff: str) -> Text:
+    """Color a unified diff: additions green, removals red, positions cyan."""
+    text = Text()
+    for line in diff.splitlines():
+        if line.startswith(("+++", "---")):
+            style = "bold"
+        elif line.startswith("@@"):
+            style = "cyan"
+        elif line.startswith("+"):
+            style = "green"
+        elif line.startswith("-"):
+            style = "red"
+        else:
+            style = "dim"
+        text.append(line + "\n", style=style)
+    return text
+
+
 class ApproveTool(ModalScreen[bool]):
     """Asks the user to allow or deny one tool call"""
+
     DEFAULT_CSS = """
+    ApproveTool { align: center middle; }
     #approve-box {
-        width: 80%; max-width: 100; height: auto;
+        width: 90%; max-width: 120; height: auto; max-height: 90%;
         border: thick $error; background: $surface; padding: 1 2;
     }
     #approve-title { text-style: bold; margin-bottom: 1; }
-    #approve-detail {
-        background: $boost; padding: 1 2; margin-bottom: 1;
-        max-height: 15; overflow-y: auto;
+    #approve-scroll {
+        height: auto; max-height: 25;
+        background: $boost; padding: 0 1; margin-bottom: 1;
     }
     #approve-note { color: $text-muted; margin-bottom: 1; }
     #approve-buttons { height: auto; align-horizontal: center; }
@@ -200,30 +231,53 @@ class ApproveTool(ModalScreen[bool]):
         Binding("escape", "deny", "Deny", priority=True),
     ]
 
-    def __init__(self, name: str, arguments: dict) -> None:
+    def __init__(self, name: str, arguments: dict, preview: str | None = None) -> None:
         super().__init__()
         self.tool_name = name
         self.arguments = arguments
+        self.preview = preview
 
     def compose(self) -> ComposeResult:
+        path = str(self.arguments.get("path", ""))
         if self.tool_name == "run_command":
             title = "The agent wants to run this command:"
-            detail = str(self.arguments.get("command", ""))
+            detail = Static(str(self.arguments.get("command", "")), markup=False)
+            note = "It runs in your project folder with your permissions."
+        elif self.tool_name == "edit_file":
+            title = f"The agent wants to edit {path}:"
+            detail = Static(_color_diff(self.preview or ""))
+            note = (
+                "Lines starting with - are removed, + are added. Git can undo changes."
+            )
+        elif self.tool_name == "create_file":
+            title = f"The agent wants to create {path}:"
+            detail = Static(_color_diff(self.preview or ""))
+            note = "This creates a new file in your project folder."
         else:
             title = f"The agent wants to use {self.tool_name}:"
-            detail = "\n".join(f"{key}: {value}" for key, value in self.arguments.items())
+            detail = Static(
+                self.preview
+                or "\n".join(
+                    f"{key}: {value}" for key, value in self.arguments.items()
+                ),
+                markup=False,
+            )
+            note = "It runs in your project folder with your permissions."
+
         with Vertical(id="approve-box"):
-            yield Label(title, id="approve-title")
-            yield Static(detail, id="approve-detail", markup=False)
-            yield Label("It runs in your project folder with your permissions.", id="approve-note")
+            yield Label(title, id="approve-title", markup=False)
+            with VerticalScroll(id="approve-scroll"):  # long diffs scroll
+                yield detail
+            yield Label(note, id="approve-note")
             with Horizontal(id="approve-buttons"):
                 yield Button("Allow (Y)", variant="success", id="allow")
                 yield Button("Deny (N)", variant="error", id="deny")
 
     def on_mount(self) -> None:
+        # Focus Deny, so pressing Enter on the focused button can only deny.
         self.query_one("#deny", Button).focus()
 
-    def on_button_press(self, event: Button.Pressed) -> None:
+    def on_button_pressed(self, event: Button.Pressed) -> None:
         self.dismiss(event.button.id == "allow")
 
     def action_allow(self) -> None:

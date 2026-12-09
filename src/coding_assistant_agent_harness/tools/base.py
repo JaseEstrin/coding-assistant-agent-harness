@@ -11,9 +11,10 @@ class ToolError(Exception):
 class Tool:
     name: str
     description: str
-    parameters: dict # json schema
+    parameters: dict  # json schema
     function: Callable[..., str]
     needs_approval: bool = False
+    preview: Callable[..., str] | None = None
 
     @property
     def schema(self) -> dict:
@@ -36,5 +37,7 @@ def resolve_in_project(project_dir: Path, raw_path: str) -> Path:
         candidate = root / candidate
     resolved = candidate.resolve()
     if not resolved.is_relative_to(root):
-        raise ToolError(f"'{raw_path}' is outside the project directory, so it can't be accessed.")
+        raise ToolError(
+            f"'{raw_path}' is outside the project directory, so it can't be accessed."
+        )
     return resolved

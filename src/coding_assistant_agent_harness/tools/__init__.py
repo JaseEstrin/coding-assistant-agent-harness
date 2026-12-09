@@ -5,12 +5,21 @@ from .base import Tool, ToolError
 from .commands import RUN_COMMAND
 from .directories import LIST_DIRECTORY
 from .docs import READ_DOCS
+from .edits import CREATE_FILE, EDIT_FILE
 from .files import READ_FILE
 from .search import SEARCH_FILES
 
 TOOLS: dict[str, Tool] = {
     tool.name: tool
-    for tool in [READ_FILE, LIST_DIRECTORY, READ_DOCS, SEARCH_FILES, RUN_COMMAND]
+    for tool in [
+        READ_FILE,
+        LIST_DIRECTORY,
+        READ_DOCS,
+        SEARCH_FILES,
+        RUN_COMMAND,
+        CREATE_FILE,
+        EDIT_FILE,
+    ]
 }
 
 
@@ -80,3 +89,12 @@ async def run_tool(name: str, arguments: dict, project_dir: Path) -> str:
         Exception  # noqa: BLE001
     ) as error:  # a bug in a tool shouldn't crash the agent
         return f"Error: {name} failed unexpectedly ({type(error).__name__}: {error})"
+
+
+async def preview_tool(name: str, arguments: dict, project_dir: Path) -> str | None:
+    """What a tool call does to show the user before they approve it."""
+    tool = TOOLS.get(name)
+    if tool is None or tool.preview is None:
+        return None
+    checked = _check_arguments(tool, arguments)
+    return await asyncio.to_thread(tool.preview, project_dir, **checked)

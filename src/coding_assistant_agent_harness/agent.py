@@ -25,7 +25,8 @@ from .events import (
     TurnStats,
 )
 from .recovery import CORRECTION, looks_like_text_tool_call
-from .tools import TOOLS, needs_approval, run_tool, tool_schemas
+from .tools import TOOLS, needs_approval, preview_tool, run_tool, tool_schemas
+from .tools.base import ToolError
 
 PROMPT_PATH = Path(__file__).parent / "prompts" / "system.md"
 
@@ -37,7 +38,7 @@ NANOSECONDS = 1_000_000_000
 
 # The front end supplies this: given a tool name and its arguments, ask the user
 # and return True to allow the call. The agent waits for the answer.
-ApproveCallback = Callable[[str, dict], Awaitable[bool]]
+ApproveCallback = Callable[[str, dict, str | None], Awaitable[bool]]
 
 # How many times per turn to ask the model to redo a tool call it wrote as text.
 # Each retry also uses one of the turn's MAX_STEPS_PER_TURN steps.
@@ -123,10 +124,22 @@ class Agent:
         except ConnectionError, ResponseError:
             pass
 
-    async def _ask_approval(self, name: str, arguments: dict) -> bool:
-        if self.approve is None:
-            return False
-        return await self.approve(name, arguments)
+    async def _run_with_approval(self, name: str, arguments: dict) -> str:
+        """Preview the call, ask the user, and run it only if they allow it."""
+        try:
+            preview = await preview_tool(name, arguments, self.project_dir)
+        except ToolError as error:
+            return f"Error: {error}"
+        except (
+            Exception  # noqa: BLE001
+        ) as error:  # a bug in a preview shouldn't crash the agent
+            return (
+                f"Error: {name} failed unexpectedly ({type(error).__name__}: {error})"
+            )
+
+        if self.approve is None or not await self.approve(name, arguments, preview):
+            return DECLINED_MESSAGE
+        return await run_tool(name, arguments, self.project_dir)
 
     async def run(self, user_text: str) -> AsyncIterator[Event]:
         """Handle one user message: call the model, run any tools it asks for,
@@ -211,10 +224,8 @@ class Agent:
                 name = call.function.name
                 arguments = dict(call.function.arguments or {})
                 yield ToolCallStarted(call_id, name, arguments)
-                if needs_approval(name) and not await self._ask_approval(
-                    name, arguments
-                ):
-                    result = DECLINED_MESSAGE
+                if needs_approval(name):
+                    result = await self._run_with_approval(name, arguments)
                 else:
                     result = await run_tool(name, arguments, self.project_dir)
                 self.messages.append(

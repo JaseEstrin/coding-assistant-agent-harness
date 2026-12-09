@@ -34,10 +34,10 @@ Tools
 
 - Write
     - commands: allows the model to execute bash commands on the user's system. The user is required to approve/deny any commands the model wants to run before they are executed.
+    - create_file: allows the model to create a file in the project, with the user's permission
+    - edit_file: allows the model to edit any file in the project, with the user's permission
 
 
 Planned additions:
 - Settings menu that allows user to modify static vars in config.py from the Textual app.
 - Improved UI -- custom icons, improved palette & formatting.
-- Write tool that allows the model to implement changes in code, giving it the option to use that instead of running a bash command for every change it wants to make
-- Read-only tool that allows the model to read the documentation of installed packages
